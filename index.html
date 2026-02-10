@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Crop Tool</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom styles for the cropper */
+        .crop-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+        
+        .crop-box {
+            position: absolute;
+            border: 2px dashed white;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+            cursor: move;
+            z-index: 11;
+        }
+        
+        .crop-handle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: white;
+            border: 1px solid #333;
+            border-radius: 2px;
+        }
+        
+        .crop-handle.nw { top: -6px; left: -6px; cursor: nw-resize; }
+        .crop-handle.ne { top: -6px; right: -6px; cursor: ne-resize; }
+        .crop-handle.sw { bottom: -6px; left: -6px; cursor: sw-resize; }
+        .crop-handle.se { bottom: -6px; right: -6px; cursor: se-resize; }
+        
+        .drop-zone {
+            transition: all 0.3s ease;
+        }
+        
+        .drop-zone.drag-over {
+            background-color: #e0f2fe;
+            border-color: #0ea5e9;
+        }
+        
+        /* Hide scrollbar for aspect ratio buttons */
+        .aspect-ratios::-webkit-scrollbar {
+            display: none;
+        }
+        .aspect-ratios {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        /* Mobile optimizations */
+        @media (max-width: 640px) {
+            .controls-container {
+                flex-direction: column;
+            }
+            .aspect-ratios {
+                width: 100%;
+                justify-content: flex-start;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen p-4 md:p-6">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-800 mb-2">Image Cropping Tool</h1>
+            <p class="text-gray-600">Drag & drop an image, paste with Ctrl+V, crop with aspect ratios, then save</p>
+        </header>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left Panel - Controls -->
+            <div class="lg:col-span-1 bg-white rounded-xl shadow-lg p-5 controls-container">
+                <div class="space-y-6">
+                    <!-- Upload/Input Section -->
+                    <div class="space-y-4">
+                        <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                            <i class="fas fa-cloud-upload-alt text-blue-500"></i>
+                            Upload Image
+                        </h2>
+                        
+                        <!-- Drop Zone -->
+                        <div id="dropZone" class="drop-zone border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:bg-blue-50 transition-colors">
+                            <div class="flex flex-col items-center">
+                                <i class="fas fa-images text-4xl text-blue-400 mb-3"></i>
+                                <p class="font-medium text-gray-700 mb-1">Drag & drop your image here</p>
+                                <p class="text-gray-500 text-sm">or click to browse</p>
+                                <input type="file" id="fileInput" class="hidden" accept="image/*">
+                            </div>
+                        </div>
+                        
+                        <!-- Paste Option -->
+                        <div class="flex items-center gap-3 p-4 bg-blue-50 rounded-lg">
+                            <div class="bg-blue-100 p-3 rounded-lg">
+                                <i class="fas fa-paste text-blue-600"></i>
+                            </div>
+                            <div class="flex-1">
+                                <p class="font-medium text-gray-800">Paste with Ctrl+V</p>
+                                <p class="text-sm text-gray-600">Copy an image and paste it directly</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Aspect Ratio Selection -->
+                    <div class="space-y-4">
+                        <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                            <i class="fas fa-crop-alt text-blue-500"></i>
+                            Aspect Ratios
+                        </h2>
+                        
+                        <div class="aspect-ratios flex flex-wrap gap-3 overflow-x-auto pb-2">
+                            <button class="aspect-btn aspect-free px-4 py-2 bg-blue-100 text-blue-700 rounded-lg font-medium hover:bg-blue-200 transition-colors" data-ratio="free">
+                                Free
+                            </button>
+                            <button class="aspect-btn px-4 py-2 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors" data-ratio="1:1">
+                                1:1 (Square)
+                            </button>
+                            <button class="aspect-btn px-4 py-2 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors" data-ratio="16:9">
+                                16:9 (Widescreen)
+                            </button>
+                            <button class="aspect-btn px-4 py-2 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors" data-ratio="4:3">
+                                4:3 (Standard)
+                            </button>
+                            <button class="aspect-btn px-4 py-2 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors" data-ratio="3:2">
+                                3:2 (Photo)
+                            </button>
+                            <button class="aspect-btn px-4 py-2 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors" data-ratio="9:16">
+                                9:16 (Portrait)
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Crop Controls -->
+                    <div class="space-y-4">
+                        <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                            <i class="fas fa-sliders-h text-blue-500"></i>
+                            Crop Controls
+                        </h2>
+                        
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <span class="font-medium text-gray-700">Crop Position</span>
+                                <div class="flex gap-2">
+                                    <button id="cropCenter" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-lg">
+                                        <i class="fas fa-crosshairs"></i> Center
+                                    </button>
+                                    <button id="resetCrop" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-lg">
+                                        <i class="fas fa-redo"></i> Reset
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-3">
+                                <div>
+                                    <div class="flex justify-between mb-1">
+                                        <span class="font-medium text-gray-700">Crop Width</span>
+                                        <span id="cropWidthValue" class="font-medium text-blue-600">0px</span>
+                                    </div>
+                                    <input type="range" id="cropWidth" min="50" max="800" value="300" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                                
+                                <div>
+                                    <div class="flex justify-between mb-1">
+                                        <span class="font-medium text-gray-700">Crop Height</span>
+                                        <span id="cropHeightValue" class="font-medium text-blue-600">0px</span>
+                                    </div>
+                                    <input type="range" id="cropHeight" min="50" max="600" value="200" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Save Button -->
+                    <div class="pt-4">
+                        <button id="saveBtn" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold rounded-xl text-lg transition-all duration-300 shadow-lg hover:shadow-xl flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                            <i class="fas fa-save"></i>
+                            Save Cropped Image
+                        </button>
+                        <p class="text-center text-gray-500 text-sm mt-2">Download your cropped image as PNG</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Right Panel - Preview & Crop -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Image Preview Area -->
+                <div class="bg-white rounded-xl shadow-lg p-5">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <i class="fas fa-eye text-blue-500"></i>
+                        Preview & Crop
+                    </h2>
+                    
+                    <div class="relative border border-gray-200 rounded-lg overflow-hidden bg-gray-100 min-h-[400px] flex items-center justify-center">
+                        <!-- Default State -->
+                        <div id="defaultState" class="text-center p-8">
+                            <div class="inline-block p-6 bg-blue-100 rounded-full mb-4">
+                                <i class="fas fa-crop-alt text-4xl text-blue-500"></i>
+                            </div>
+                            <h3 class="text-xl font-bold text-gray-700 mb-2">No Image Loaded</h3>
+                            <p class="text-gray-600 max-w-md mx-auto">Drag & drop an image, paste with Ctrl+V, or click the upload area to get started.</p>
+                        </div>
+                        
+                        <!-- Image Container -->
+                        <div id="imageContainer" class="hidden relative">
+                            <img id="previewImage" class="max-w-full max-h-[500px] object-contain" alt="Preview">
+                            <!-- Crop overlay and box will be added here dynamically -->
+                        </div>
+                    </div>
+                    
+                    <!-- Current Aspect Ratio Display -->
+                    <div id="currentAspectDisplay" class="hidden mt-4 p-4 bg-blue-50 rounded-lg">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="bg-blue-100 p-2 rounded-lg">
+                                    <i class="fas fa-ratio text-blue-600"></i>
+                                </div>
+                                <div>
+                                    <p class="font-bold text-gray-800">Current Aspect Ratio</p>
+                                    <p id="currentAspectText" class="text-gray-600">Free (Custom)</p>
+                                </div>
+                            </div>
+                            <div id="cropDimensions" class="text-right">
+                                <p class="font-bold text-gray-800"><span id="cropBoxWidth">0</span> × <span id="cropBoxHeight">0</span> px</p>
+                                <p class="text-gray-600">Crop Box Size</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Cropped Result Preview -->
+                <div class="bg-white rounded-xl shadow-lg p-5">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <i class="fas fa-image text-blue-500"></i>
+                        Cropped Result
+                    </h2>
+                    
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-gray-100 min-h-[200px] flex items-center justify-center">
+                        <!-- Default State -->
+                        <div id="resultDefaultState" class="text-center p-6">
+                            <div class="inline-block p-4 bg-gray-200 rounded-full mb-4">
+                                <i class="fas fa-square text-3xl text-gray-400"></i>
+                            </div>
+                            <p class="text-gray-600">Cropped image will appear here</p>
+                        </div>
+                        
+                        <!-- Result Canvas -->
+                        <canvas id="resultCanvas" class="hidden max-w-full max-h-[300px] object-contain"></canvas>
+                    </div>
+                    
+                    <div class="mt-4 grid grid-cols-2 gap-4">
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <p class="text-sm text-gray-600 mb-1">Original Size</p>
+                            <p id="originalSize" class="font-bold text-gray-800">--</p>
+                        </div>
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <p class="text-sm text-gray-600 mb-1">Cropped Size</p>
+                            <p id="croppedSize" class="font-bold text-gray-800">--</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Instructions -->
+        <div class="mt-8 bg-white rounded-xl shadow-lg p-5">
+            <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                <i class="fas fa-info-circle text-blue-500"></i>
+                How to Use
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="flex flex-col items-center text-center p-4">
+                    <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center mb-3">
+                        <i class="fas fa-upload text-blue-600"></i>
+                    </div>
+                    <h3 class="font-bold text-gray-800 mb-2">1. Upload Image</h3>
+                    <p class="text-gray-600">Drag & drop an image, paste with Ctrl+V, or click the upload area.</p>
+                </div>
+                <div class="flex flex-col items-center text-center p-4">
+                    <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center mb-3">
+                        <i class="fas fa-crop text-blue-600"></i>
+                    </div>
+                    <h3 class="font-bold text-gray-800 mb-2">2. Adjust Crop</h3>
+                    <p class="text-gray-600">Select an aspect ratio, resize the crop box, or drag to reposition.</p>
+                </div>
+                <div class="flex flex-col items-center text-center p-4">
+                    <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center mb-3">
+                        <i class="fas fa-save text-blue-600"></i>
+                    </div>
+                    <h3 class="font-bold text-gray-800 mb-2">3. Save Image</h3>
+                    <p class="text-gray-600">Click "Save Cropped Image" to download your cropped result.</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Footer -->
+        <footer class="mt-8 text-center text-gray-500 text-sm">
+            <p>Image Crop Tool &copy; 2023 | Works offline | No data uploaded to servers</p>
+        </footer>
+    </div>
+    
+    <script>
+        // DOM Elements
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewImage = document.getElementById('previewImage');
+        const imageContainer = document.getElementById('imageContainer');
+        const defaultState = document.getElementById('defaultState');
+        const resultCanvas = document.getElementById('resultCanvas');
+        const resultDefaultState = document.getElementById('resultDefaultState');
+        const saveBtn = document.getElementById('saveBtn');
+        const aspectButtons = document.querySelectorAll('.aspect-btn');
+        const cropWidth = document.getElementById('cropWidth');
+        const cropHeight = document.getElementById('cropHeight');
+        const cropWidthValue = document.getElementById('cropWidthValue');
+        const cropHeightValue = document.getElementById('cropHeightValue');
+        const cropCenter = document.getElementById('cropCenter');
+        const resetCrop = document.getElementById('resetCrop');
+        const currentAspectDisplay = document.getElementById('currentAspectDisplay');
+        const currentAspectText = document.getElementById('currentAspectText');
+        const cropBoxWidth = document.getElementById('cropBoxWidth');
+        const cropBoxHeight = document.getElementById('cropBoxHeight');
+        const originalSize = document.getElementById('originalSize');
+        const croppedSize = document.getElementById('croppedSize');
+        
+        // State variables
+        let currentImage = null;
+        let cropBox = {
+            x: 100,
+            y: 100,
+            width: 300,
+            height: 200
+        };
+        let aspectRatio = 'free'; // 'free', '1:1', '16:9', etc.
+        let isDragging = false;
+        let dragType = null; // 'box' or 'handle'
+        let dragOffset = { x: 0, y: 0 };
+        let originalImageSize = { width: 0, height: 0 };
+        
+        // Initialize the application
+        function init() {
+            // Set up event listeners
+            setupEventListeners();
+            updateCropControls();
+            updateCropBoxDisplay();
+        }
+        
+        // Set up all event listeners
+        function setupEventListeners() {
+            // File input via click on drop zone
+            dropZone.addEventListener('click', () => fileInput.click());
+            
+            // File input change
+            fileInput.addEventListener('change', handleFileSelect);
+            
+            // Drag and drop events
+            dropZone.addEventListener('dragover', handleDragOver);
+            dropZone.addEventListener('dragleave', handleDragLeave);
+            dropZone.addEventListener('drop', handleDrop);
+            
+            // Paste event
+            document.addEventListener('paste', handlePaste);
+            
+            // Aspect ratio buttons
+            aspectButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    // Update active button
+                    aspectButtons.forEach(b => b.classList.remove('bg-blue-100', 'text-blue-700'));
+                    aspectButtons.forEach(b => b.classList.add('bg-gray-100', 'text-gray-700'));
+                    btn.classList.remove('bg-gray-100', 'text-gray-700');
+                    btn.classList.add('bg-blue-100', 'text-blue-700');
+                    
+                    // Set aspect ratio
+                    aspectRatio = btn.dataset.ratio;
+                    applyAspectRatio();
+                    updateCropBoxDisplay();
+                });
+            });
+            
+            // Crop controls
+            cropWidth.addEventListener('input', updateCropBoxFromSliders);
+            cropHeight.addEventListener('input', updateCropBoxFromSliders);
+            cropCenter.addEventListener('click', centerCropBox);
+            resetCrop.addEventListener('click', resetCropBox);
+            
+            // Save button
+            saveBtn.addEventListener('click', saveCroppedImage);
+        }
+        
+        // Handle file selection from input
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (file && file.type.startsWith('image/')) {
+                loadImage(file);
+            }
+        }
+        
+        // Handle drag over event
+        function handleDragOver(e) {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        }
+        
+        // Handle drag leave event
+        function handleDragLeave(e) {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+        }
+        
+        // Handle drop event
+        function handleDrop(e) {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) {
+                loadImage(file);
+            }
+        }
+        
+        // Handle paste event
+        function handlePaste(e) {
+            // Check if there's image data in the clipboard
+            const items = e.clipboardData.items;
+            
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf('image') !== -1) {
+                    const blob = items[i].getAsFile();
+                    loadImage(blob);
+                    break;
+                }
+            }
+        }
+        
+        // Load image from file/blob
+        function loadImage(file) {
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                previewImage.src = e.target.result;
+                previewImage.onload = function() {
+                    // Show the image container
+                    defaultState.classList.add('hidden');
+                    imageContainer.classList.remove('hidden');
+                    resultDefaultState.classList.add('hidden');
+                    resultCanvas.classList.remove('hidden');
+                    currentAspectDisplay.classList.remove('hidden');
+                    saveBtn.disabled = false;
+                    
+                    // Store the current image
+                    currentImage = previewImage;
+                    
+                    // Store original image size
+                    originalImageSize.width = previewImage.naturalWidth;
+                    originalImageSize.height = previewImage.naturalHeight;
+                    
+                    // Update size display
+                    originalSize.textContent = `${originalImageSize.width} × ${originalImageSize.height} px`;
+                    
+                    // Reset crop box to reasonable defaults
+                    const containerRect = imageContainer.getBoundingClientRect();
+                    const maxWidth = Math.min(previewImage.width, containerRect.width * 0.8);
+                    const maxHeight = Math.min(previewImage.height, containerRect.height * 0.8);
+                    
+                    cropBox.width = maxWidth;
+                    cropBox.height = maxHeight;
+                    cropBox.x = (previewImage.width - cropBox.width) / 2;
+                    cropBox.y = (previewImage.height - cropBox.height) / 2;
+                    
+                    // Update sliders
+                    updateCropControls();
+                    
+                    // Apply current aspect ratio
+                    applyAspectRatio();
+                    
+                    // Create crop overlay and box
+                    createCropOverlay();
+                    
+                    // Update crop preview
+                    updateCropPreview();
+                };
+            };
+            
+            reader.readAsDataURL(file);
+        }
+        
+        // Create crop overlay and draggable/resizable box
+        function createCropOverlay() {
+            // Remove existing overlay if any
+            const existingOverlay = document.getElementById('cropOverlay');
+            if (existingOverlay) {
+                existingOverlay.remove();
+            }
+            
+            // Create overlay
+            const overlay = document.createElement('div');
+            overlay.id = 'cropOverlay';
+            overlay.className = 'crop-overlay';
+            
+            // Create crop box
+            const box = document.createElement('div');
+            box.id = 'cropBox';
+            box.className = 'crop-box';
+            
+            // Set initial position and size
+            updateCropBoxElement(box);
+            
+            // Create resize handles
+            const handles = ['nw', 'ne', 'sw', 'se'];
+            handles.forEach(pos => {
+                const handle = document.createElement('div');
+                handle.className = `crop-handle ${pos}`;
+                handle.dataset.handle = pos;
+                box.appendChild(handle);
+            });
+            
+            // Add to overlay
+            overlay.appendChild(box);
+            
+            // Add to image container
+            imageContainer.appendChild(overlay);
+            
+            // Add event listeners for dragging and resizing
+            setupCropBoxInteractions(box);
+        }
+        
+        // Update the crop box element position and size
+        function updateCropBoxElement(box) {
+            if (!box) box = document.getElementById('cropBox');
+            if (!box) return;
+            
+            const imgRect = previewImage.getBoundingClientRect();
+            const scaleX = previewImage.width / imgRect.width;
+            const scaleY = previewImage.height / imgRect.height;
+            
+            box.style.left = `${cropBox.x / scaleX}px`;
+            box.style.top = `${cropBox.y / scaleY}px`;
+            box.style.width = `${cropBox.width / scaleX}px`;
+            box.style.height = `${cropBox.height / scaleY}px`;
+        }
+        
+        // Set up drag and resize interactions for the crop box
+        function setupCropBoxInteractions(box) {
+            // Box dragging
+            box.addEventListener('mousedown', startDraggingBox);
+            box.addEventListener('touchstart', startDraggingBoxTouch);
+            
+            // Handle resizing
+            const handles = box.querySelectorAll('.crop-handle');
+            handles.forEach(handle => {
+                handle.addEventListener('mousedown', startResizing);
+                handle.addEventListener('touchstart', startResizingTouch);
+            });
+            
+            // Mouse move and up events on document
+            document.addEventListener('mousemove', handleDragMove);
+            document.addEventListener('mouseup', stopDragging);
+            
+            // Touch events
+            document.addEventListener('touchmove', handleDragMoveTouch);
+            document.addEventListener('touchend', stopDragging);
+        }
+        
+        // Start dragging the crop box
+        function startDraggingBox(e) {
+            e.preventDefault();
+            isDragging = true;
+            dragType = 'box';
+            
+            const imgRect = previewImage.getBoundingClientRect();
+            const scaleX = previewImage.width / imgRect.width;
+            const scaleY = previewImage.height / imgRect.height;
+            
+            // Calculate offset between mouse and box position
+            dragOffset.x = e.clientX - cropBox.x / scaleX;
+            dragOffset.y = e.clientY - cropBox.y / scaleY;
+        }
+        
+        // Touch version of startDraggingBox
+        function startDraggingBoxTouch(e) {
+            e.preventDefault();
+            if (e.touches.length !== 1) return;
+            
+            isDragging = true;
+            dragType = 'box';
+            
+            const imgRect = previewImage.getBoundingClientRect();
+            const scaleX = previewImage.width / imgRect.width;
+            const scaleY = previewImage.height / imgRect.height;
+            
+            // Calculate offset between touch and box position
+            dragOffset.x = e.touches[0].clientX - cropBox.x / scaleX;
+            dragOffset.y = e.touches[0].clientY - cropBox.y / scaleY;
+        }
+        
+        // Start resizing the crop box
+        function startResizing(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            
+            isDragging = true;
+            dragType = 'handle';
+            dragOffset.handle = e.target.dataset.handle;
+            
+            // Store initial box dimensions
+            dragOffset.initialWidth = cropBox.width;
+            dragOffset.initialHeight = cropBox.height;
+            dragOffset.initialX = cropBox.x;
+            dragOffset.initialY = cropBox.y;
+            
+            // Store mouse position
+            dragOffset.startX = e.clientX;
+            dragOffset.startY = e.clientY;
+        }
+        
+        // Touch version of startResizing
+        function startResizingTouch(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            
+            if (e.touches.length !== 1) return;
+            
+            isDragging = true;
+            dragType = 'handle';
+            dragOffset.handle = e.target.dataset.handle;
+            
+            // Store initial box dimensions
+            dragOffset.initialWidth = cropBox.width;
+            dragOffset.initialHeight = cropBox.height;
+            dragOffset.initialX = cropBox.x;
+            dragOffset.initialY = cropBox.y;
+            
+            // Store touch position
+            dragOffset.startX = e.touches[0].clientX;
+            dragOffset.startY = e.touches[0].clientY;
+        }
+        
+        // Handle drag movement
+        function handleDragMove(e) {
+            if (!isDragging || !currentImage) return;
+            
+            const imgRect = previewImage.getBoundingClientRect();
+            const scaleX = previewImage.width / imgRect.width;
+            const scaleY = previewImage.height / imgRect.height;
+            
+            if (dragType === 'box') {
+                // Calculate new box position
+                let newX = (e.clientX - dragOffset.x) * scaleX;
+                let newY = (e.clientY - dragOffset.y) * scaleY;
+                
+                // Constrain to image boundaries
+                newX = Math.max(0, Math.min(newX, previewImage.width - cropBox.width));
+                newY = Math.max(0, Math.min(newY, previewImage.height - cropBox.height));
+                
+                cropBox.x = newX;
+                cropBox.y = newY;
+                
+            } else if (dragType === 'handle') {
+                // Calculate mouse movement
+                const deltaX = (e.clientX - dragOffset.startX) * scaleX;
+                const deltaY = (e.clientY - dragOffset.startY) * scaleY;
+                
+                // Update box based on which handle is being dragged
+                resizeCropBox(deltaX, deltaY);
+            }
+            
+            // Update visual box
+            updateCropBoxElement();
+            
+            // Update sliders and preview
+            updateCropControls();
+            updateCropPreview();
+            updateCropBoxDisplay();
+        }
+        
+        // Touch version of handleDragMove
+        function handleDragMoveTouch(e) {
+            if (!isDragging || !currentImage || e.touches.length !== 1) return;
+            
+            const imgRect = previewImage.getBoundingClientRect();
+            const scaleX = previewImage.width / imgRect.width;
+            const scaleY = previewImage.height / imgRect.height;
+            
+            if (dragType === 'box') {
+                // Calculate new box position
+                let newX = (e.touches[0].clientX - dragOffset.x) * scaleX;
+                let newY = (e.touches[0].clientY - dragOffset.y) * scaleY;
+                
+                // Constrain to image boundaries
+                newX = Math.max(0, Math.min(newX, previewImage.width - cropBox.width));
+                newY = Math.max(0, Math.min(newY, previewImage.height - cropBox.height));
+                
+                cropBox.x = newX;
+                cropBox.y = newY;
+                
+            } else if (dragType === 'handle') {
+                // Calculate touch movement
+                const deltaX = (e.touches[0].clientX - dragOffset.startX) * scaleX;
+                const deltaY = (e.touches[0].clientY - dragOffset.startY) * scaleY;
+                
+                // Update box based on which handle is being dragged
+                resizeCropBox(deltaX, deltaY);
+            }
+            
+            // Update visual box
+            updateCropBoxElement();
+            
+            // Update sliders and preview
+            updateCropControls();
+            updateCropPreview();
+            updateCropBoxDisplay();
+        }
+        
+        // Resize crop box based on handle and movement
+        function resizeCropBox(deltaX, deltaY) {
+            const handle = dragOffset.handle;
+            const aspectLocked = aspectRatio !== 'free';
+            
+            // Calculate new dimensions based on handle
+            let newWidth = dragOffset.initialWidth;
+            let newHeight = dragOffset.initialHeight;
+            let newX = dragOffset.initialX;
+            let newY = dragOffset.initialY;
+            
+            // Handle different resize directions
+            if (handle.includes('e')) {
+                newWidth = Math.max(50, dragOffset.initialWidth + deltaX);
+            }
+            if (handle.includes('w')) {
+                newWidth = Math.max(50, dragOffset.initialWidth - deltaX);
+                newX = dragOffset.initialX + deltaX;
+            }
+            if (handle.includes('s')) {
+                newHeight = Math.max(50, dragOffset.initialHeight + deltaY);
+            }
+            if (handle.includes('n')) {
+                newHeight = Math.max(50, dragOffset.initialHeight - deltaY);
+                newY = dragOffset.initialY + deltaY;
+            }
+            
+            // Apply aspect ratio if locked
+            if (aspectLocked && aspectRatio !== 'free') {
+                const [ratioW, ratioH] = aspectRatio.split(':').map(Number);
+                const ratio = ratioW / ratioH;
+                
+                if (handle.includes('e') || handle.includes('w')) {
+                    // Width changed, adjust height to maintain aspect ratio
+                    newHeight = newWidth / ratio;
+                    
+                    // Adjust Y position for north handles
+                    if (handle.includes('n')) {
+                        newY = dragOffset.initialY + (dragOffset.initialHeight - newHeight);
+                    }
+                } else if (handle.includes('s') || handle.includes('n')) {
+                    // Height changed, adjust width to maintain aspect ratio
+                    newWidth = newHeight * ratio;
+                    
+                    // Adjust X position for west handles
+                    if (handle.includes('w')) {
+                        newX = dragOffset.initialX + (dragOffset.initialWidth - newWidth);
+                    }
+                }
+            }
+            
+            // Constrain to image boundaries
+            if (newX < 0) {
+                newWidth += newX;
+                newX = 0;
+            }
+            if (newY < 0) {
+                newHeight += newY;
+                newY = 0;
+            }
+            if (newX + newWidth > previewImage.width) {
+                newWidth = previewImage.width - newX;
+            }
+            if (newY + newHeight > previewImage.height) {
+                newHeight = previewImage.height - newY;
+            }
+            
+            // Apply the changes
+            cropBox.width = newWidth;
+            cropBox.height = newHeight;
+            cropBox.x = newX;
+            cropBox.y = newY;
+        }
+        
+        // Stop dragging
+        function stopDragging() {
+            isDragging = false;
+            dragType = null;
+        }
+        
+        // Apply selected aspect ratio to crop box
+        function applyAspectRatio() {
+            if (aspectRatio === 'free') {
+                currentAspectText.textContent = 'Free (Custom)';
+                return;
+            }
+            
+            const [ratioW, ratioH] = aspectRatio.split(':').map(Number);
+            const ratio = ratioW / ratioH;
+            
+            // Update aspect ratio text
+            currentAspectText.textContent = `${ratioW}:${ratioH}`;
+            
+            // Adjust height to maintain aspect ratio based on current width
+            cropBox.height = cropBox.width / ratio;
+            
+            // Constrain to image boundaries
+            if (cropBox.y + cropBox.height > previewImage.height) {
+                cropBox.height = previewImage.height - cropBox.y;
+                cropBox.width = cropBox.height * ratio;
+            }
+            
+            // Update controls and visual
+            updateCropControls();
+            updateCropBoxElement();
+            updateCropPreview();
+        }
+        
+        // Update crop controls (sliders) based on current crop box
+        function updateCropControls() {
+            cropWidth.value = Math.round(cropBox.width);
+            cropHeight.value = Math.round(cropBox.height);
+            cropWidthValue.textContent = `${Math.round(cropBox.width)}px`;
+            cropHeightValue.textContent = `${Math.round(cropBox.height)}px`;
+        }
+        
+        // Update crop box display information
+        function updateCropBoxDisplay() {
+            cropBoxWidth.textContent = Math.round(cropBox.width);
+            cropBoxHeight.textContent = Math.round(cropBox.height);
+        }
+        
+        // Update crop box from slider values
+        function updateCropBoxFromSliders() {
+            const newWidth = parseInt(cropWidth.value);
+            const newHeight = parseInt(cropHeight.value);
+            
+            // If aspect ratio is locked, adjust both dimensions
+            if (aspectRatio !== 'free') {
+                const [ratioW, ratioH] = aspectRatio.split(':').map(Number);
+                const ratio = ratioW / ratioH;
+                
+                // Determine which slider changed
+                if (cropBox.width !== newWidth) {
+                    // Width changed, adjust height
+                    cropBox.width = newWidth;
+                    cropBox.height = newWidth / ratio;
+                } else {
+                    // Height changed, adjust width
+                    cropBox.height = newHeight;
+                    cropBox.width = newHeight * ratio;
+                }
+            } else {
+                // Free aspect ratio, just update values
+                cropBox.width = newWidth;
+                cropBox.height = newHeight;
+            }
+            
+            // Constrain to image boundaries
+            if (cropBox.x + cropBox.width > previewImage.width) {
+                cropBox.x = previewImage.width - cropBox.width;
+            }
+            if (cropBox.y + cropBox.height > previewImage.height) {
+                cropBox.y = previewImage.height - cropBox.height;
+            }
+            
+            // Update visual box and preview
+            updateCropBoxElement();
+            updateCropPreview();
+            updateCropBoxDisplay();
+            
+            // Update sliders to reflect any constraints
+            updateCropControls();
+        }
+        
+        // Center the crop box on the image
+        function centerCropBox() {
+            cropBox.x = (previewImage.width - cropBox.width) / 2;
+            cropBox.y = (previewImage.height - cropBox.height) / 2;
+            
+            // Update visual box and preview
+            updateCropBoxElement();
+            updateCropPreview();
+        }
+        
+        // Reset crop box to cover entire image
+        function resetCropBox() {
+            cropBox.x = 0;
+            cropBox.y = 0;
+            cropBox.width = previewImage.width;
+            cropBox.height = previewImage.height;
+            
+            // Update controls and visual
+            updateCropControls();
+            updateCropBoxElement();
+            updateCropPreview();
+            updateCropBoxDisplay();
+        }
+        
+        // Update the crop preview canvas
+        function updateCropPreview() {
+            if (!currentImage) return;
+            
+            const canvas = resultCanvas;
+            const ctx = canvas.getContext('2d');
+            
+            // Calculate scale between displayed image and natural image
+            const scaleX = previewImage.naturalWidth / previewImage.width;
+            const scaleY = previewImage.naturalHeight / previewImage.height;
+            
+            // Convert crop box coordinates to natural image coordinates
+            const naturalCropX = cropBox.x * scaleX;
+            const naturalCropY = cropBox.y * scaleY;
+            const naturalCropWidth = cropBox.width * scaleX;
+            const naturalCropHeight = cropBox.height * scaleY;
+            
+            // Set canvas dimensions to match natural crop size
+            canvas.width = naturalCropWidth;
+            canvas.height = naturalCropHeight;
+            
+            // Draw the cropped portion from the natural image
+            ctx.drawImage(
+                previewImage,
+                naturalCropX, naturalCropY, naturalCropWidth, naturalCropHeight,
+                0, 0, canvas.width, canvas.height
+            );
+            
+            // Update cropped size display
+            croppedSize.textContent = `${Math.round(naturalCropWidth)} × ${Math.round(naturalCropHeight)} px`;
+        }
+        
+        // Save the cropped image
+        function saveCroppedImage() {
+            if (!currentImage) return;
+            
+            // Create a temporary link element
+            const link = document.createElement('a');
+            link.download = `cropped-image-${new Date().getTime()}.png`;
+            
+            // Get the canvas data URL
+            resultCanvas.toBlob(blob => {
+                const url = URL.createObjectURL(blob);
+                link.href = url;
+                
+                // Trigger download
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                // Clean up
+                URL.revokeObjectURL(url);
+                
+                // Show success feedback
+                const originalText = saveBtn.innerHTML;
+                saveBtn.innerHTML = '<i class="fas fa-check"></i> Image Saved!';
+                saveBtn.classList.remove('from-blue-600', 'to-blue-700');
+                saveBtn.classList.add('from-green-600', 'to-green-700');
+                
+                setTimeout(() => {
+                    saveBtn.innerHTML = originalText;
+                    saveBtn.classList.remove('from-green-600', 'to-green-700');
+                    saveBtn.classList.add('from-blue-600', 'to-blue-700');
+                }, 2000);
+            }, 'image/png');
+        }
+        
+        // Initialize the app when DOM is loaded
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
